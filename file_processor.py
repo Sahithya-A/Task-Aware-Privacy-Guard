@@ -74,26 +74,35 @@ def extract_text(file_path):
 
 
 def detect_faces(file_path):
+    print("\nDEBUG: Face detection started")
+    print("File:", os.path.abspath(file_path))
+
     image = cv2.imread(file_path)
 
     if image is None:
+        print("ERROR: Image could not be loaded")
         return []
 
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    print("Image dimensions:", image.shape)
 
-    cascade = cv2.CascadeClassifier(
-        cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-    )
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    gray = cv2.equalizeHist(gray)
+
+    cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+    cascade = cv2.CascadeClassifier(cascade_path)
+
+    print("Cascade loaded:", not cascade.empty())
 
     faces = cascade.detectMultiScale(
-        gray, scaleFactor=1.1, minNeighbors=5
+        gray, scaleFactor=1.05, minNeighbors=5, minSize=(80, 80)
     )
+
+    print("Faces found:", len(faces))
 
     return [
         {"x": int(x), "y": int(y), "width": int(w), "height": int(h)}
         for x, y, w, h in faces
     ]
-
 
 def process_file(file_path):
     text = extract_text(file_path)
