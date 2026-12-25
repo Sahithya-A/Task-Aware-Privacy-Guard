@@ -3,3 +3,9 @@ pandas
 pillow
 pymupdf
 python-docx
+
+presidio-analyzer
+spacy
+opencv-python==4.10.0.84
+pytesseract
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
