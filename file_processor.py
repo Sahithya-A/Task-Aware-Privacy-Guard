@@ -73,36 +73,67 @@ def extract_text(file_path):
         raise ValueError("Unsupported file format")
 
 
+
 def detect_faces(file_path):
-    print("\nDEBUG: Face detection started")
-    print("File:", os.path.abspath(file_path))
 
     image = cv2.imread(file_path)
 
     if image is None:
-        print("ERROR: Image could not be loaded")
         return []
 
-    print("Image dimensions:", image.shape)
+    h, w = image.shape[:2]
 
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    gray = cv2.equalizeHist(gray)
+    scale = min(3.0, max(1.0, 1800 / max(h, w)))
 
-    cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-    cascade = cv2.CascadeClassifier(cascade_path)
-
-    print("Cascade loaded:", not cascade.empty())
-
-    faces = cascade.detectMultiScale(
-        gray, scaleFactor=1.05, minNeighbors=5, minSize=(80, 80)
+    enlarged = cv2.resize(
+        image, None, fx=scale, fy=scale,
+        interpolation=cv2.INTER_CUBIC
     )
 
-    print("Faces found:", len(faces))
+    gray = cv2.cvtColor(enlarged, cv2.COLOR_BGR2GRAY)
+    gray = cv2.equalizeHist(gray)
 
-    return [
-        {"x": int(x), "y": int(y), "width": int(w), "height": int(h)}
-        for x, y, w, h in faces
-    ]
+    cascade = cv2.CascadeClassifier(
+        cv2.data.haarcascades +
+        "haarcascade_frontalface_default.xml"
+    )
+
+    if cascade.empty():
+        raise RuntimeError("Face detector could not be loaded")
+
+    faces = cascade.detectMultiScale(
+        gray,
+        scaleFactor=1.05,
+        minNeighbors=4,
+        minSize=(max(20, int(22 * scale)),
+                 max(20, int(22 * scale)))
+    )
+
+    sx = enlarged.shape[1] / w
+    sy = enlarged.shape[0] / h
+
+    results = []
+
+    for x, y, fw, fh in faces:
+
+        pad = int(0.15 * max(fw, fh))
+
+        x1 = max(0, int((x - pad) / sx))
+        y1 = max(0, int((y - pad) / sy))
+        x2 = min(w, int((x + fw + pad) / sx) + 1)
+        y2 = min(h, int((y + fh + pad) / sy) + 1)
+
+        results.append({
+            "x": x1,
+            "y": y1,
+            "width": x2 - x1,
+            "height": y2 - y1
+        })
+
+    print("Faces detected:", len(results))
+
+    return results
+
 
 def process_file(file_path):
     text = extract_text(file_path)

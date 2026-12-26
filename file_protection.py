@@ -184,75 +184,162 @@ def protect_image_file(file_path, task_description, output_path=None):
     if image is None:
         raise ValueError("Unable to read image")
 
-    # Preprocess image for OCR, using the same enlargement
-    # approach as the existing file processor.
-    scale = 3
-    enlarged = cv2.resize(
-        image,
-        None,
-        fx=scale,
-        fy=scale,
-        interpolation=cv2.INTER_CUBIC
-    )
 
-    gray = cv2.cvtColor(enlarged, cv2.COLOR_BGR2GRAY)
 
-    gray = cv2.threshold(
-        gray,
-        0,
-        255,
-        cv2.THRESH_BINARY + cv2.THRESH_OTSU
-    )[1]
+    def read_ocr(img):
 
-    # Obtain individual OCR words and their coordinates.
-    ocr_data = pytesseract.image_to_data(
-        gray,
-        config="--psm 6",
-        output_type=Output.DICT
-    )
+        import math
 
-    words = []
+        h, w = img.shape[:2]
+        scale = min(4.0, max(1.0, 4200 / max(h, w)))
 
-    for i, word in enumerate(ocr_data["text"]):
-        word = word.strip()
+        enlarged = cv2.resize(
+            img, None, fx=scale, fy=scale,
+            interpolation=cv2.INTER_CUBIC
+        )
 
-        if not word:
-            continue
+        sx = enlarged.shape[1] / w
+        sy = enlarged.shape[0] / h
 
-        x = int(ocr_data["left"][i] / scale)
-        y = int(ocr_data["top"][i] / scale)
-        w = int(ocr_data["width"][i] / scale)
-        h = int(ocr_data["height"][i] / scale)
+        gray = cv2.cvtColor(enlarged, cv2.COLOR_BGR2GRAY)
 
-        words.append({
-            "text": word,
-            "x": x,
-            "y": y,
-            "width": w,
-            "height": h
-        })
+        # Contrast enhancement.
+        clahe = cv2.createCLAHE(
+            clipLimit=2.0,
+            tileGridSize=(8, 8)
+        )
 
-    # Reconstruct OCR text and maintain character-to-word mapping.
-    ocr_text_parts = []
-    word_spans = []
-    position = 0
+        enhanced = clahe.apply(gray)
 
-    for word in words:
-        if ocr_text_parts:
-            ocr_text_parts.append(" ")
-            position += 1
+        # Noise reduction and sharpening.
+        denoised = cv2.bilateralFilter(enhanced, 5, 35, 35)
+        smooth = cv2.GaussianBlur(denoised, (0, 0), 1.2)
 
-        start = position
-        ocr_text_parts.append(word["text"])
-        position += len(word["text"])
+        sharpened = cv2.addWeighted(
+            denoised, 1.6, smooth, -0.6, 0
+        )
 
-        word_spans.append({
-            "start": start,
-            "end": position,
-            "word": word
-        })
+        # Adaptive thresholding.
+        binary = cv2.adaptiveThreshold(
+            sharpened,
+            255,
+            cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+            cv2.THRESH_BINARY,
+            41,
+            11
+        )
 
-    ocr_text = "".join(ocr_text_parts)
+        candidates = [
+            ("Grayscale", gray, 11),
+            ("Enhanced and sharpened", sharpened, 11),
+            ("Adaptive threshold", binary, 6)
+        ]
+
+        def process_candidate(name, processed, psm):
+
+            data = pytesseract.image_to_data(
+                processed,
+                lang="eng",
+                config=f"--oem 3 --psm {psm}",
+                output_type=Output.DICT
+            )
+
+            parts = []
+            spans = []
+            confidences = []
+            position = 0
+            previous_line = None
+            score = 0.0
+
+            for i, value in enumerate(data["text"]):
+
+                word = value.strip()
+
+                if not word:
+                    continue
+
+                confidence = float(data["conf"][i])
+
+                if confidence >= 0:
+                    confidences.append(confidence)
+
+                score += min(len(word), 24) * max(
+                    0, (confidence - 35) / 65
+                )
+
+                current_line = (
+                    data["block_num"][i],
+                    data["par_num"][i],
+                    data["line_num"][i]
+                )
+
+                if parts:
+                    separator = (
+                        "\n" if current_line != previous_line
+                        else " "
+                    )
+                    parts.append(separator)
+                    position += len(separator)
+
+                start = position
+                parts.append(word)
+                position += len(word)
+
+                left = data["left"][i]
+                top = data["top"][i]
+                width = data["width"][i]
+                height = data["height"][i]
+
+                x1 = math.floor(left / sx)
+                y1 = math.floor(top / sy)
+                x2 = math.ceil((left + width) / sx)
+                y2 = math.ceil((top + height) / sy)
+
+                spans.append({
+                    "start": start,
+                    "end": position,
+                    "word": {
+                        "text": word,
+                        "x": x1,
+                        "y": y1,
+                        "width": x2 - x1,
+                        "height": y2 - y1
+                    }
+                })
+
+                previous_line = current_line
+
+            mean_confidence = (
+                sum(confidences) / len(confidences)
+                if confidences else 0
+            )
+
+            return "".join(parts), spans, {
+                "method": name,
+                "confidence": round(mean_confidence, 2),
+                "score": score,
+                "word_count": len(spans)
+            }
+
+        results = [
+            process_candidate(name, processed, psm)
+            for name, processed, psm in candidates
+        ]
+
+        best = max(results, key=lambda item: item[2]["score"])
+
+        print("Selected OCR method:", best[2]["method"])
+        print("Mean OCR confidence:", best[2]["confidence"])
+
+        return best
+
+    ocr_text, word_spans, original_quality = read_ocr(image)
+
+    if not ocr_text.strip():
+
+        raise ValueError(
+            "No readable text detected in the image."
+        )
 
     # Run the existing task-aware text pipeline.
     result = analyse_text(ocr_text, task_description)
@@ -316,6 +403,79 @@ def protect_image_file(file_path, task_description, output_path=None):
 
             image[y:y+h, x:x+w] = blurred
 
+
+    # Detect QR codes on the original image, without decoding them.
+    original = cv2.imread(file_path)
+    qr_detector = cv2.QRCodeDetector()
+    qr_regions = []
+
+    for scale in (1, 2):
+
+        qr_input = cv2.resize(
+            original, None, fx=scale, fy=scale,
+            interpolation=cv2.INTER_CUBIC
+        )
+
+        try:
+            found, points = qr_detector.detectMulti(qr_input)
+
+            if not found:
+                found, points = qr_detector.detect(qr_input)
+
+            if found and points is not None:
+
+                for polygon in points.reshape(-1, 4, 2):
+
+                    polygon = (polygon / scale).astype("float32")
+                    x, y, w, h = cv2.boundingRect(polygon)
+
+                    pad = max(3, int(0.1 * max(w, h)))
+
+                    x1 = max(0, x - pad)
+                    y1 = max(0, y - pad)
+                    x2 = min(image.shape[1], x + w + pad)
+                    y2 = min(image.shape[0], y + h + pad)
+
+                    duplicate = False
+
+                    for a, b, c, d in qr_regions:
+
+                        intersection = (
+                            max(0, min(c, x2) - max(a, x1))
+                            * max(0, min(d, y2) - max(b, y1))
+                        )
+
+                        if intersection > 0.5 * min(
+                            (c-a)*(d-b), (x2-x1)*(y2-y1)
+                        ):
+                            duplicate = True
+                            break
+
+                    if not duplicate and x2 > x1 and y2 > y1:
+                        qr_regions.append((x1, y1, x2, y2))
+
+        except cv2.error:
+            continue
+
+    for x1, y1, x2, y2 in qr_regions:
+
+        cv2.rectangle(
+            image,
+            (x1, y1),
+            (x2-1, y2-1),
+            (0, 0, 0),
+            -1
+        )
+
+        masked_boxes.append({
+            "x": x1,
+            "y": y1,
+            "width": x2-x1,
+            "height": y2-y1
+        })
+
+    print("QR codes masked:", len(qr_regions))
+
     # Save the protected image.
     success = cv2.imwrite(output_path, image)
 
@@ -325,21 +485,22 @@ def protect_image_file(file_path, task_description, output_path=None):
     if protected_image is None:
        raise RuntimeError("Could not read the protected image for verification.")
 
-    # Extract text again using OCR
-    protected_gray = cv2.cvtColor(protected_image, cv2.COLOR_BGR2GRAY)
+    final_ocr_text, _, protected_quality = read_ocr(protected_image)
 
-    final_ocr_text = pytesseract.image_to_string(
-       protected_gray,
-       config="--psm 6"
-    )
-
-    
     # Detect PII remaining in the protected image.
     verification = verify_protected_text(
         final_ocr_text,
         detect_pii,
         result["decisions"]
     )
+
+
+    verification["original_ocr_quality"] = original_quality
+    verification["protected_ocr_quality"] = protected_quality
+    verification["manual_review_required"] = True
+
+    if verification["residual_count"] == 0:
+        verification["verification_status"] = "REVIEW_REQUIRED"
 
     # Record entities originally retained by task-aware decisions.
     verification["originally_retained_entities"] = [
@@ -368,6 +529,7 @@ def protect_image_file(file_path, task_description, output_path=None):
         "decisions": result["decisions"],
         "masked_regions": masked_boxes,
         "faces_detected": len(faces),
+        "qr_codes_masked": len(qr_regions),
         "verification": verification,
         "final_ocr_text": final_ocr_text
     }

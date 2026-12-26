@@ -16,11 +16,14 @@ from typing import Any
 
 SUPPORTED_ENTITY_TYPES = {
     "PERSON",
+    "FATHER_NAME",
+    "MOTHER_NAME",
     "PHONE_NUMBER",
     "EMAIL_ADDRESS",
     "LOCATION",
     "ADDRESS",
     "DATE_TIME",
+    "DATE_OF_BIRTH",
     "IN_AADHAAR",
     "IN_PAN",
     "CREDIT_CARD",
@@ -75,6 +78,18 @@ EXPLICIT_INCLUDE_PATTERNS = {
         r".{0,35}\b(email address|email|e-mail)\b",
     ),
 
+    "FATHER_NAME": (
+        r"\b(include|retain|keep|show|provide|extract|list)\b.{0,35}\ball\s+names\b",
+        r"\b(include|retain|keep|show|provide|extract|list)\b"
+        r".{0,35}\b(father(?:'s)? name|father name|parents' names|parents names)\b",
+    ),
+
+    "MOTHER_NAME": (
+        r"\b(include|retain|keep|show|provide|extract|list)\b.{0,35}\ball\s+names\b",
+        r"\b(include|retain|keep|show|provide|extract|list)\b"
+        r".{0,35}\b(mother(?:'s)? name|mother name|parents' names|parents names)\b",
+    ),
+
     "PERSON": (
         r"\b(include|retain|keep|show|provide|extract|list)\b"
         r".{0,35}\b(name|names)\b",
@@ -115,9 +130,14 @@ EXPLICIT_INCLUDE_PATTERNS = {
         r".{0,35}\b(ip address)\b",
     ),
 
+    "DATE_OF_BIRTH": (
+        r"\b(include|retain|keep|show|provide|extract|list)\b"
+        r".{0,35}\b(dob|date of birth|birth date|birthdate)\b",
+    ),
+
     "DATE_TIME": (
         r"\b(include|retain|keep|show|provide|extract|list)\b"
-        r".{0,35}\b(date|time|datetime)\b",
+        r".{0,35}\b(date(?!\s+of\s+birth)|time|datetime)\b",
     ),
 
     "URL": (
@@ -161,6 +181,17 @@ def analyze_entity_relevance(
         return {
             "action": "MASK",
             "reason": "Entity type is unsupported; protecting by default."
+        }
+
+
+    if (
+        entity_type == "PERSON"
+        and re.search(r"\b(father|mother|parents?)\b", task)
+        and not re.search(r"\b(student|pupil|cardholder)\b", task)
+    ):
+        return {
+            "action": "MASK",
+            "reason": "The task requests parent information, not the cardholder name."
         }
 
     # Explicit user request takes priority.
