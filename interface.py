@@ -219,7 +219,7 @@ def render_results(text, entities, decisions,
         st.dataframe(
             pd.DataFrame(entities),
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     else:
@@ -236,7 +236,7 @@ def render_results(text, entities, decisions,
                 ["entity", "type", "decision", "reason"]
             ],
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     st.divider()
@@ -268,7 +268,7 @@ def render_results(text, entities, decisions,
         data=protected_text,
         file_name="protected_text.txt",
         mime="text/plain",
-        use_container_width=True
+        width="stretch"
     )
 
 
@@ -326,7 +326,7 @@ def render_file_workspace(mode):
                 with left:
                     st.image(
                         image,
-                        use_container_width=True
+                        width="stretch"
                     )
 
                 with right:
@@ -360,7 +360,7 @@ def render_file_workspace(mode):
 
                         st.image(
                             pix.tobytes("png"),
-                            use_container_width=True
+                            width="stretch"
                         )
 
                         valid = True
@@ -391,7 +391,7 @@ def render_file_workspace(mode):
     if st.button(
         "Analyse & Protect",
         type="primary",
-        use_container_width=True,
+        width="stretch",
         key=f"{mode}_analyse"
     ):
 
@@ -440,7 +440,7 @@ def render_file_workspace(mode):
                     if mode == "Image":
                         st.image(
                             image,
-                            use_container_width=True
+                            width="stretch"
                         )
                     else:
                         st.write(uploaded.name)
@@ -526,7 +526,7 @@ def render_file_workspace(mode):
                 with left:
                     st.image(
                         image,
-                        use_container_width=True
+                        width="stretch"
                     )
 
                 with right:
@@ -560,7 +560,7 @@ def render_file_workspace(mode):
 
                         st.image(
                             pix.tobytes("png"),
-                            use_container_width=True
+                            width="stretch"
                         )
 
                         valid = True
@@ -591,7 +591,7 @@ def render_file_workspace(mode):
     if st.button(
         "Analyse & Protect",
         type="primary",
-        use_container_width=True,
+        width="stretch",
         key=f"{mode}_analyse"
     ):
 
@@ -640,7 +640,7 @@ def render_file_workspace(mode):
                     if mode == "Image":
                         st.image(
                             image,
-                            use_container_width=True
+                            width="stretch"
                         )
                     else:
                         st.write(uploaded.name)
@@ -793,13 +793,13 @@ def render_interface(analyse_text):
         st.button(
             "Load Sample Data",
             on_click=load_sample,
-            use_container_width=True
+            width="stretch"
         )
 
         st.button(
             "Clear Inputs",
             on_click=clear_inputs,
-            use_container_width=True
+            width="stretch"
         )
 
         st.divider()
@@ -867,7 +867,7 @@ def render_interface(analyse_text):
         analyse = st.button(
             "Analyse & Protect",
             type="primary",
-            use_container_width=True
+            width="stretch"
         )
 
         if analyse:
@@ -1099,7 +1099,7 @@ def render_image_workspace():
     if st.button(
         "Analyse & Protect",
         type="primary",
-        use_container_width=True,
+        width="stretch",
         key="real_image_analyse"
     ):
 
@@ -1169,7 +1169,7 @@ def render_image_workspace():
             width=4
         )
 
-    st.image(annotated, use_container_width=True)
+    st.image(annotated, width="stretch")
 
     st.subheader("Image Comparison")
 
@@ -1177,11 +1177,11 @@ def render_image_workspace():
 
     with left:
         st.markdown("#### Original Image")
-        st.image(image, use_container_width=True)
+        st.image(image, width="stretch")
 
     with right:
         st.markdown("#### Protected Image")
-        st.image(result["image_bytes"], use_container_width=True)
+        st.image(result["image_bytes"], width="stretch")
 
     st.subheader("OCR Text Comparison")
 
@@ -1400,7 +1400,7 @@ def render_document_workspace():
     clicked = st.button(
         "Analyse & Protect",
         key="real_doc_analyse",
-        use_container_width=True
+        width="stretch"
     )
 
     if uploaded is None:
