@@ -9,3 +9,7 @@ backups/
 uploads/
 outputs/
 .streamlit/secrets.toml
+
+# Local code backups
+*.py.before_*
+*.py.bak

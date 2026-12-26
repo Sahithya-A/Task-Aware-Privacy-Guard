@@ -1,73 +1,61 @@
 import streamlit as st
-from interface import render_interface, SAMPLE_TEXT, SAMPLE_TASK
+from interface import render_interface
+from pipeline import analyse_text as backend_analyse_text
+
 
 st.set_page_config(
     page_title="Task-Aware Privacy Guard",
-    page_icon="???",
+    page_icon="\U0001F6E1",
     layout="wide"
 )
-
-def demo_analysis():
-
-    entities = [
-        {
-            "entity": "Priya Sharma",
-            "type": "PERSON",
-            "start": SAMPLE_TEXT.index("Priya Sharma"),
-            "end": SAMPLE_TEXT.index("Priya Sharma") + len("Priya Sharma")
-        },
-        {
-            "entity": "priya@example.com",
-            "type": "EMAIL_ADDRESS",
-            "start": SAMPLE_TEXT.index("priya@example.com"),
-            "end": SAMPLE_TEXT.index("priya@example.com") + len("priya@example.com")
-        },
-        {
-            "entity": "9876543210",
-            "type": "PHONE_NUMBER",
-            "start": SAMPLE_TEXT.index("9876543210"),
-            "end": SAMPLE_TEXT.index("9876543210") + len("9876543210")
-        }
-    ]
-
-    decisions = [
-        {
-            **entities[0],
-            "decision": "Retained",
-            "reason": "Name is required for the task."
-        },
-        {
-            **entities[1],
-            "decision": "Protected",
-            "reason": "Email is not required for the task."
-        },
-        {
-            **entities[2],
-            "decision": "Protected",
-            "reason": "Phone number is not required for the task."
-        }
-    ]
-
-    protected_text = (
-        "My name is Priya Sharma. "
-        "My email is [EMAIL] and "
-        "my phone number is [PHONE]."
-    )
-
-    verification = {
-        "status": "Passed",
-        "residual_entities": [],
-        "message": "No unintended sensitive entities in the sample."
-    }
-
-    return entities, decisions, protected_text, verification
-
 
 
 def analyse_text(text, task):
 
-    # Temporary demonstration pipeline
-    return demo_analysis()
+    result = backend_analyse_text(text, task)
+
+    entities = result["entities"]
+
+    decisions = [
+        {
+            **item,
+            "decision": (
+                "Retained"
+                if item["action"] == "RETAIN"
+                else "Protected"
+            )
+        }
+        for item in result["decisions"]
+    ]
+
+    report = result["verification"]
+
+    passed = (
+        report["verification_status"]
+        == "NO_DETECTABLE_RESIDUAL_PII"
+        and report["residual_count"] == 0
+    )
+
+    verification = {
+        "status": "Passed" if passed else "Review required",
+        "residual_entities": report["residual_entities"],
+        "message": (
+            "No unintended PII detected by verification."
+            if passed else
+            "Verification requires further review."
+        ),
+        "intentionally_retained_count":
+            report["intentionally_retained_count"],
+        "verification_status":
+            report["verification_status"]
+    }
+
+    return (
+        entities,
+        decisions,
+        result["protected_text"],
+        verification
+    )
 
 
 render_interface(analyse_text)
